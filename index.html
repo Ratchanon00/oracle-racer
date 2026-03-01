@@ -1,0 +1,1357 @@
+<!DOCTYPE html>
+<html lang="th">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Oracle Racer 🏁</title>
+    <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            --bg: #0d1117;
+            --bg2: #161b22;
+            --border: #30363d;
+            --text: #e6edf3;
+            --muted: #8b949e;
+            --green: #3fb950;
+            --blue: #58a6ff;
+            --yellow: #fbbf24;
+            --red: #f87171;
+            --purple: #a371f7;
+        }
+
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Courier New', 'Noto Sans Thai', monospace;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            user-select: none;
+        }
+
+        /* ===== SCREENS ===== */
+        .screen {
+            display: none;
+            width: 100vw;
+            min-height: 100vh;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+        }
+
+        .screen.active {
+            display: flex;
+        }
+
+        /* ===== JOIN SCREEN ===== */
+        #join-screen {
+            background: radial-gradient(ellipse at center, #1a2332 0%, var(--bg) 70%);
+        }
+
+        .join-card {
+            background: var(--bg2);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 2.5rem;
+            text-align: center;
+            max-width: 380px;
+            width: 90%;
+            box-shadow: 0 0 40px rgba(59, 130, 246, 0.1);
+        }
+
+        .game-title {
+            font-size: 3rem;
+            letter-spacing: 0.1em;
+            margin-bottom: 4px;
+            background: linear-gradient(135deg, var(--yellow), var(--green));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .game-sub {
+            color: var(--muted);
+            font-size: 0.8rem;
+            margin-bottom: 2rem;
+            letter-spacing: 0.2em;
+        }
+
+        .join-input {
+            width: 100%;
+            padding: 12px 16px;
+            margin-bottom: 12px;
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            color: var(--text);
+            font-size: 1rem;
+            font-family: inherit;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+
+        .join-input:focus {
+            border-color: var(--blue);
+        }
+
+        .color-picker {
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+            margin-bottom: 1.5rem;
+            flex-wrap: wrap;
+        }
+
+        .color-btn {
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            border: 3px solid transparent;
+            cursor: pointer;
+            transition: all 0.2s;
+            flex-shrink: 0;
+        }
+
+        .color-btn.selected {
+            border-color: white;
+            transform: scale(1.2);
+            box-shadow: 0 0 12px currentColor;
+        }
+
+        .btn-primary {
+            width: 100%;
+            padding: 14px;
+            border: none;
+            border-radius: 10px;
+            background: linear-gradient(135deg, var(--yellow), var(--green));
+            color: #0d1117;
+            font-size: 1.1rem;
+            font-weight: 700;
+            font-family: inherit;
+            cursor: pointer;
+            letter-spacing: 0.08em;
+            transition: opacity 0.2s;
+        }
+
+        .btn-primary:hover {
+            opacity: 0.85;
+        }
+
+        .btn-secondary {
+            padding: 10px 24px;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            background: transparent;
+            color: var(--muted);
+            font-family: inherit;
+            cursor: pointer;
+            font-size: 0.9rem;
+            transition: all 0.2s;
+            margin: 6px;
+        }
+
+        .btn-secondary:hover {
+            border-color: var(--blue);
+            color: var(--blue);
+        }
+
+        .hint-text {
+            color: var(--muted);
+            font-size: 0.7rem;
+            margin-top: 1rem;
+            line-height: 1.6;
+        }
+
+        /* ===== RACE SCREEN ===== */
+        #race-screen {
+            background: var(--bg);
+            padding: 0;
+            position: relative;
+        }
+
+        .race-hud {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            z-index: 100;
+            background: rgba(13, 17, 23, 0.9);
+            border-bottom: 1px solid var(--border);
+            padding: 10px 20px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            backdrop-filter: blur(8px);
+        }
+
+        .hud-left {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+
+        .hud-title {
+            font-size: 1.1rem;
+            font-weight: 700;
+            color: var(--yellow);
+            letter-spacing: 0.1em;
+        }
+
+        .hud-status {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 0.75rem;
+            color: var(--muted);
+        }
+
+        .dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+        }
+
+        .dot.green {
+            background: var(--green);
+            box-shadow: 0 0 6px var(--green);
+        }
+
+        .dot.orange {
+            background: var(--yellow);
+            animation: pulse 1s infinite;
+        }
+
+        .dot.red {
+            background: var(--red);
+        }
+
+        @keyframes pulse {
+            50% {
+                opacity: 0.3;
+            }
+        }
+
+        .hud-timer {
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: var(--text);
+            font-variant-numeric: tabular-nums;
+        }
+
+        .player-count {
+            font-size: 0.75rem;
+            color: var(--muted);
+        }
+
+        /* ===== COUNTDOWN ===== */
+        .countdown-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 200;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: rgba(13, 17, 23, 0.7);
+            backdrop-filter: blur(4px);
+        }
+
+        .countdown-overlay.hidden {
+            display: none;
+        }
+
+        .countdown-num {
+            font-size: 8rem;
+            font-weight: 900;
+            color: var(--yellow);
+            text-shadow: 0 0 60px var(--yellow);
+            animation: countAnim 0.8s ease-out;
+            letter-spacing: -0.02em;
+        }
+
+        .countdown-go {
+            font-size: 6rem;
+            color: var(--green);
+            text-shadow: 0 0 60px var(--green);
+        }
+
+        @keyframes countAnim {
+            from {
+                transform: scale(1.8);
+                opacity: 0;
+            }
+
+            to {
+                transform: scale(1);
+                opacity: 1;
+            }
+        }
+
+        /* ===== RACE TRACK ===== */
+        .track-container {
+            margin-top: 80px;
+            padding: 20px;
+            width: 100%;
+            max-width: 900px;
+            margin-left: auto;
+            margin-right: auto;
+        }
+
+        .track-wrapper {
+            background: var(--bg2);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 12px 0;
+            overflow: hidden;
+            position: relative;
+        }
+
+        /* Start / Finish markings */
+        .track-start-line,
+        .track-finish-line {
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            width: 4px;
+            z-index: 5;
+            pointer-events: none;
+        }
+
+        .track-start-line {
+            left: 80px;
+            background: var(--blue);
+            opacity: 0.5;
+        }
+
+        .track-finish-line {
+            right: 80px;
+            background: var(--yellow);
+            box-shadow: 0 0 12px var(--yellow);
+        }
+
+        .finish-flag {
+            position: absolute;
+            right: 72px;
+            top: 50%;
+            transform: translateY(-50%);
+            font-size: 1.5rem;
+            z-index: 6;
+            pointer-events: none;
+        }
+
+        .lane {
+            position: relative;
+            height: 64px;
+            margin: 6px 0;
+            border-radius: 6px;
+            overflow: hidden;
+        }
+
+        .lane-bg {
+            position: absolute;
+            inset: 0;
+            background: repeating-linear-gradient(90deg,
+                    transparent, transparent 30px,
+                    rgba(255, 255, 255, 0.02) 30px, rgba(255, 255, 255, 0.02) 31px);
+        }
+
+        .lane-road {
+            position: absolute;
+            top: 50%;
+            transform: translateY(-50%);
+            left: 80px;
+            right: 80px;
+            height: 24px;
+            background: #1c2128;
+            border-radius: 4px;
+            border: 1px solid rgba(255, 255, 255, 0.06);
+        }
+
+        .racer {
+            position: absolute;
+            top: 50%;
+            transform: translate(-50%, -50%);
+            z-index: 10;
+            transition: left 0.1s linear;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            pointer-events: none;
+        }
+
+        .racer-car {
+            font-size: 2rem;
+            line-height: 1;
+            filter: drop-shadow(0 0 8px var(--racer-color, #fff));
+        }
+
+        .racer-name {
+            font-size: 0.55rem;
+            color: var(--racer-color, #fff);
+            background: rgba(13, 17, 23, 0.8);
+            padding: 1px 5px;
+            border-radius: 3px;
+            white-space: nowrap;
+            margin-top: 2px;
+            max-width: 90px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        /* ===== SPACEBAR BUTTON (mobile) ===== */
+        .boost-area {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            z-index: 50;
+            height: 40vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .boost-btn {
+            background: rgba(59, 130, 246, 0.08);
+            border: 2px solid var(--blue);
+            border-radius: 16px;
+            padding: 20px 60px;
+            font-size: 1.2rem;
+            color: var(--blue);
+            font-family: inherit;
+            letter-spacing: 0.15em;
+            transition: all 0.08s;
+            pointer-events: none;
+        }
+
+        .boost-area:active .boost-btn,
+        .boost-btn.pressed {
+            background: rgba(59, 130, 246, 0.25);
+            box-shadow: 0 0 20px rgba(59, 130, 246, 0.4);
+            transform: scale(0.96);
+        }
+
+        /* ===== WINNER SCREEN ===== */
+        #winner-screen {
+            background: radial-gradient(ellipse at center, #1a2332 0%, var(--bg) 70%);
+        }
+
+        .winner-card {
+            background: var(--bg2);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 2.5rem;
+            text-align: center;
+            max-width: 500px;
+            width: 90%;
+            box-shadow: 0 0 60px rgba(251, 191, 36, 0.15);
+        }
+
+        .winner-trophy {
+            font-size: 4rem;
+            margin-bottom: 0.5rem;
+            animation: bounce 1s infinite;
+        }
+
+        @keyframes bounce {
+
+            0%,
+            100% {
+                transform: translateY(0);
+            }
+
+            50% {
+                transform: translateY(-10px);
+            }
+        }
+
+        .winner-title {
+            font-size: 1rem;
+            color: var(--muted);
+            letter-spacing: 0.2em;
+            margin-bottom: 0.5rem;
+        }
+
+        .winner-name {
+            font-size: 2.5rem;
+            font-weight: 700;
+            margin-bottom: 0.25rem;
+            background: linear-gradient(135deg, var(--yellow), var(--green));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .winner-time {
+            color: var(--muted);
+            font-size: 0.9rem;
+            margin-bottom: 2rem;
+        }
+
+        .result-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 2rem;
+            font-size: 0.85rem;
+        }
+
+        .result-table td {
+            padding: 8px 12px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .result-table tr:last-child td {
+            border-bottom: none;
+        }
+
+        .result-table .rank {
+            color: var(--muted);
+            width: 40px;
+            text-align: center;
+        }
+
+        .result-table .name {
+            text-align: left;
+            font-weight: 600;
+        }
+
+        .result-table .time {
+            text-align: right;
+            color: var(--muted);
+            font-variant-numeric: tabular-nums;
+        }
+
+        .result-table tr.my-row td {
+            background: rgba(59, 130, 246, 0.08);
+            color: var(--blue);
+        }
+
+        .btn-group {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        /* ===== HOF SCREEN ===== */
+        #hof-screen {
+            background: var(--bg);
+        }
+
+        .hof-card {
+            background: var(--bg2);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 2rem;
+            max-width: 500px;
+            width: 90%;
+            max-height: 90vh;
+            overflow-y: auto;
+        }
+
+        .hof-title {
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: var(--yellow);
+            letter-spacing: 0.08em;
+            margin-bottom: 0.25rem;
+            text-align: center;
+        }
+
+        .hof-sub {
+            text-align: center;
+            color: var(--muted);
+            font-size: 0.75rem;
+            margin-bottom: 1.5rem;
+        }
+
+        .hof-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.85rem;
+        }
+
+        .hof-table th {
+            color: var(--muted);
+            padding: 6px 12px;
+            text-align: left;
+            font-size: 0.7rem;
+            letter-spacing: 0.1em;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .hof-table td {
+            padding: 12px;
+            border-bottom: 1px solid rgba(48, 54, 61, 0.5);
+        }
+
+        .hof-table tr:last-child td {
+            border-bottom: none;
+        }
+
+        .rank-gold {
+            color: var(--yellow);
+            font-weight: 700;
+        }
+
+        .rank-silver {
+            color: #94a3b8;
+            font-weight: 700;
+        }
+
+        .rank-bronze {
+            color: #cd7c3a;
+            font-weight: 700;
+        }
+
+        .hof-name {
+            font-weight: 600;
+        }
+
+        .hof-time {
+            color: var(--blue);
+            font-variant-numeric: tabular-nums;
+        }
+
+        .hof-date {
+            color: var(--muted);
+            font-size: 0.7rem;
+        }
+
+        .hof-empty {
+            text-align: center;
+            color: var(--muted);
+            padding: 3rem;
+            font-size: 0.9rem;
+        }
+
+        .hof-btn-row {
+            display: flex;
+            gap: 10px;
+            margin-top: 1.5rem;
+            justify-content: center;
+        }
+
+        /* ===== TOAST ===== */
+        .toast-container {
+            position: fixed;
+            top: 80px;
+            right: 20px;
+            z-index: 500;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            pointer-events: none;
+        }
+
+        .toast {
+            background: var(--bg2);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 8px 16px;
+            font-size: 0.8rem;
+            animation: slideIn 0.3s ease;
+            opacity: 1;
+            transition: opacity 0.3s;
+        }
+
+        .toast.fade {
+            opacity: 0;
+        }
+
+        @keyframes slideIn {
+            from {
+                transform: translateX(60px);
+                opacity: 0;
+            }
+
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+
+        /* ===== FINISH BURST ===== */
+        .finish-burst {
+            position: fixed;
+            inset: 0;
+            z-index: 300;
+            pointer-events: none;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 5rem;
+        }
+
+        .finish-burst.hidden {
+            display: none;
+        }
+
+        /* ===== MOBILE ===== */
+        @media (max-width: 600px) {
+            .track-container {
+                margin-top: 70px;
+                padding: 10px;
+            }
+
+            .lane {
+                height: 54px;
+            }
+
+            .racer-car {
+                font-size: 1.6rem;
+            }
+
+            .countdown-num {
+                font-size: 6rem;
+            }
+
+            .winner-name {
+                font-size: 1.8rem;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <!-- ============ JOIN SCREEN ============ -->
+    <div class="screen active" id="join-screen">
+        <div class="join-card">
+            <div class="game-title">🏁 ORACLE<br>RACER</div>
+            <div class="game-sub">// MQTT REAL-TIME RACING</div>
+            <input type="text" class="join-input" id="player-name" placeholder="Oracle Name..." maxlength="16"
+                autocomplete="off" spellcheck="false">
+            <div class="color-picker" id="color-picker"></div>
+            <button class="btn-primary" onclick="joinRace()">⚡ เข้าแข่ง</button>
+            <div style="margin-top:12px; display:flex; gap:8px; justify-content:center;">
+                <button class="btn-secondary" onclick="showHOF()">🏆 Hall of Fame</button>
+            </div>
+            <div class="hint-text">
+                Keyboard: <kbd style="background:#21262d;padding:2px 6px;border-radius:3px;">SPACE</kbd> to boost<br>
+                Mobile: tap lower half of screen<br>
+                ชื่อจะถูกจำไว้ในครั้งถัดไป
+            </div>
+        </div>
+    </div>
+
+    <!-- ============ RACE SCREEN ============ -->
+    <div class="screen" id="race-screen">
+        <!-- HUD -->
+        <div class="race-hud">
+            <div class="hud-left">
+                <div class="hud-title">🏁 ORACLE RACER</div>
+                <div class="hud-status">
+                    <div class="dot orange" id="mqtt-dot"></div>
+                    <span id="mqtt-status">connecting...</span>
+                </div>
+            </div>
+            <div class="hud-timer" id="race-timer">00:00.0</div>
+            <div class="player-count" id="player-count">1 racer</div>
+        </div>
+
+        <!-- Track -->
+        <div class="track-container" id="track-container">
+            <div class="track-wrapper" id="track-wrapper">
+                <div class="track-start-line"></div>
+                <div class="track-finish-line"></div>
+                <div class="finish-flag">🏁</div>
+            </div>
+        </div>
+
+        <!-- Boost area (keyboard + touch) -->
+        <div class="boost-area" id="boost-area">
+            <div class="boost-btn" id="boost-btn">▶▶ BOOST — SPACE / TAP ▶▶</div>
+        </div>
+
+        <!-- Countdown overlay -->
+        <div class="countdown-overlay" id="countdown-overlay">
+            <div class="countdown-num" id="countdown-num">3</div>
+        </div>
+    </div>
+
+    <!-- ============ WINNER SCREEN ============ -->
+    <div class="screen" id="winner-screen">
+        <div class="winner-card">
+            <div class="winner-trophy" id="winner-trophy">🏆</div>
+            <div class="winner-title">🏁 WINNER</div>
+            <div class="winner-name" id="winner-name">—</div>
+            <div class="winner-time" id="winner-time-text">—</div>
+
+            <table class="result-table" id="result-table">
+                <tbody></tbody>
+            </table>
+
+            <div class="btn-group">
+                <button class="btn-primary" onclick="restartRace()">⚡ แข่งใหม่</button>
+                <button class="btn-secondary" onclick="showHOF()">🏆 Hall of Fame</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============ HOF SCREEN ============ -->
+    <div class="screen" id="hof-screen">
+        <div class="hof-card">
+            <div class="hof-title">🏆 HALL OF FAME</div>
+            <div class="hof-sub">// MQTT RETAINED — สถิติที่ดีที่สุด</div>
+            <table class="hof-table">
+                <thead>
+                    <tr>
+                        <th width="40px">#</th>
+                        <th>ORACLE NAME</th>
+                        <th>BEST TIME</th>
+                        <th>DATE</th>
+                    </tr>
+                </thead>
+                <tbody id="hof-tbody">
+                    <tr>
+                        <td colspan="4" class="hof-empty">Loading...</td>
+                    </tr>
+                </tbody>
+            </table>
+            <div class="hof-btn-row">
+                <button class="btn-secondary" onclick="backToJoin()">← Back</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast / notifications -->
+    <div class="toast-container" id="toast-container"></div>
+
+    <!-- Finish burst -->
+    <div class="finish-burst hidden" id="finish-burst">🎉🏆🎉</div>
+
+    <script>
+        // ===== CONFIG =====
+        const MQTT_BROKER = 'wss://dustboy-wss-bridge.laris.workers.dev/mqtt';
+        const TOPIC_JOIN = 'oracle-race/join';
+        const TOPIC_STATE = 'oracle-race/state/'; // + id
+        const TOPIC_ACTION = 'oracle-race/action/'; // + id
+        const TOPIC_HOF = 'oracle-race/hof';
+
+        const FRICTION = 0.88;   // velocity decay per tick (lower = more decay)
+        const BOOST_PER_PRESS = 0.055; // velocity per spacebar press
+        const MAX_VEL = 0.9;
+        const SYNC_HZ = 10;     // send state 10 times/sec
+        const STALE_MS = 8000;   // remove player if no update
+
+        const RACE_COLORS = ['#fbbf24', '#3fb950', '#58a6ff', '#f87171', '#a371f7', '#f0883e'];
+        const CAR_EMOJIS = ['🚗', '🚕', '🏎️', '🚙', '🚓', '🚑'];
+
+        // ===== STATE =====
+        let myId = '', myName = '', myColor = '#fbbf24', myColorIdx = 0;
+        let progress = 0, velocity = 0;
+        let raceStartTime = 0, finishTime = 0;
+        let raceRunning = false, iFinished = false;
+        let timerInterval = null, syncInterval = null;
+        let client = null;
+        let players = {}; // id -> { name, color, progress, finished, finishTime, laneEl, racerEl, lastUpdate }
+        let hofData = [];
+        let raceResults = [];
+        let boostPressed = false;
+
+        // ===== PLAYER COLORS UI =====
+        function initColorPicker() {
+            const cp = document.getElementById('color-picker');
+            cp.innerHTML = '';
+            RACE_COLORS.forEach((col, i) => {
+                const btn = document.createElement('div');
+                btn.className = 'color-btn' + (i === 0 ? ' selected' : '');
+                btn.style.background = col;
+                btn.onclick = () => selectColor(i);
+                cp.appendChild(btn);
+            });
+        }
+
+        function selectColor(idx) {
+            document.querySelectorAll('.color-btn').forEach((b, i) => {
+                b.classList.toggle('selected', i === idx);
+            });
+            myColorIdx = idx;
+            myColor = RACE_COLORS[idx];
+        }
+
+        // ===== UTILITY =====
+        function genId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+
+        function formatTime(ms) {
+            const total = ms / 1000;
+            const m = Math.floor(total / 60);
+            const s = total % 60;
+            return `${String(m).padStart(2, '0')}:${s.toFixed(1).padStart(4, '0')}`;
+        }
+
+        function formatDate(ts) {
+            return new Date(ts).toLocaleDateString('th-TH', { day: '2-digit', month: 'short', year: '2-digit' });
+        }
+
+        function showScreen(id) {
+            document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+            document.getElementById(id).classList.add('active');
+        }
+
+        function toast(msg, color = null) {
+            const el = document.createElement('div');
+            el.className = 'toast';
+            el.textContent = msg;
+            if (color) el.style.borderColor = color;
+            document.getElementById('toast-container').appendChild(el);
+            setTimeout(() => el.classList.add('fade'), 2500);
+            setTimeout(() => el.remove(), 3000);
+        }
+
+        // ===== LANE MANAGEMENT =====
+        function getLaneCount() { return Object.keys(players).length; }
+
+        function createLane(id) {
+            const p = players[id];
+            const lane = document.createElement('div');
+            lane.className = 'lane';
+            lane.id = `lane-${id}`;
+
+            const bg = document.createElement('div'); bg.className = 'lane-bg';
+            const road = document.createElement('div'); road.className = 'lane-road';
+
+            const racer = document.createElement('div');
+            racer.className = 'racer';
+            racer.id = `racer-${id}`;
+            racer.style.setProperty('--racer-color', p.color);
+            racer.style.left = '80px';
+
+            const car = document.createElement('div');
+            car.className = 'racer-car';
+            car.textContent = CAR_EMOJIS[myColorIdx] || '🚗';
+
+            const name = document.createElement('div');
+            name.className = 'racer-name';
+            name.textContent = p.name;
+
+            racer.appendChild(car); racer.appendChild(name);
+            lane.appendChild(bg); lane.appendChild(road); lane.appendChild(racer);
+
+            document.getElementById('track-wrapper').appendChild(lane);
+            p.laneEl = lane;
+            p.racerEl = racer;
+        }
+
+        function removeLane(id) {
+            const lane = document.getElementById(`lane-${id}`);
+            if (lane) lane.remove();
+        }
+
+        function updateRacerPosition(id) {
+            const p = players[id];
+            if (!p || !p.racerEl) return;
+            const trackW = document.getElementById('track-wrapper').clientWidth;
+            const usableW = trackW - 160; // 80px padding each side
+            const px = 80 + p.progress * usableW;
+            p.racerEl.style.left = px + 'px';
+        }
+
+        function updatePlayerCount() {
+            const n = Object.keys(players).length;
+            document.getElementById('player-count').textContent = `${n} racer${n !== 1 ? 's' : ''}`;
+        }
+
+        // ===== MQTT =====
+        function connectMQTT() {
+            const clientId = 'oracle-racer-' + genId();
+            client = mqtt.connect(MQTT_BROKER, {
+                clientId,
+                clean: true,
+                reconnectPeriod: 3000,
+                will: {
+                    topic: TOPIC_ACTION + myId,
+                    payload: JSON.stringify({ type: 'leave', id: myId, ts: Date.now() }),
+                    qos: 0, retain: false
+                }
+            });
+
+            client.on('connect', () => {
+                setMqttStatus('connected', 'green');
+                client.subscribe([TOPIC_JOIN, TOPIC_STATE + '#', TOPIC_ACTION + '#', TOPIC_HOF]);
+                // Announce presence
+                publish(TOPIC_JOIN, { id: myId, name: myName, color: myColor, ts: Date.now() });
+            });
+
+            client.on('reconnect', () => setMqttStatus('reconnecting...', 'orange'));
+            client.on('error', () => setMqttStatus('error', 'red'));
+
+            client.on('message', (topic, payload) => {
+                try {
+                    const data = JSON.parse(payload.toString());
+                    if (topic === TOPIC_HOF) onHOF(data);
+                    else if (topic === TOPIC_JOIN) onPlayerJoin(data);
+                    else if (topic.startsWith(TOPIC_STATE)) onPlayerState(data);
+                    else if (topic.startsWith(TOPIC_ACTION)) onPlayerAction(data);
+                } catch (e) { }
+            });
+        }
+
+        function publish(topic, data, opts = {}) {
+            if (!client || !client.connected) return;
+            client.publish(topic, JSON.stringify(data), opts);
+        }
+
+        function setMqttStatus(msg, color) {
+            const dot = document.getElementById('mqtt-dot');
+            document.getElementById('mqtt-status').textContent = 'mqtt: ' + msg;
+            dot.className = 'dot ' + color;
+        }
+
+        // ===== MQTT HANDLERS =====
+        function onPlayerJoin(data) {
+            if (data.id === myId) return;
+            if (!players[data.id]) {
+                players[data.id] = { name: data.name, color: data.color, progress: 0, finished: false, finishTime: null, lastUpdate: Date.now() };
+                createLane(data.id);
+                updatePlayerCount();
+                toast(`${data.name} joined the race! 🚗`, data.color);
+                // Tell them about me
+                publish(TOPIC_JOIN, { id: myId, name: myName, color: myColor, ts: Date.now() });
+            }
+        }
+
+        function onPlayerState(data) {
+            if (data.id === myId) return;
+            if (!players[data.id]) {
+                players[data.id] = { name: data.name, color: data.color, progress: 0, finished: false, finishTime: null, lastUpdate: Date.now() };
+                createLane(data.id);
+                updatePlayerCount();
+            }
+            const p = players[data.id];
+            p.progress = data.progress;
+            p.finished = data.finished;
+            p.finishTime = data.finishTime || null;
+            p.lastUpdate = Date.now();
+            updateRacerPosition(data.id);
+        }
+
+        function onPlayerAction(data) {
+            if (data.id === myId) return;
+            if (data.type === 'finished') {
+                const p = players[data.id];
+                if (p) {
+                    p.finished = true;
+                    p.finishTime = data.time;
+                    checkAllFinished();
+                    toast(`${p.name} 🏆 finished! ${formatTime(data.time)}`, p.color);
+                }
+            } else if (data.type === 'leave') {
+                removeLane(data.id);
+                delete players[data.id];
+                updatePlayerCount();
+            }
+        }
+
+        function onHOF(data) {
+            if (Array.isArray(data)) {
+                hofData = data;
+                renderHOF();
+            }
+        }
+
+        // ===== STALE PLAYER CLEANUP =====
+        function cleanStalePlayers() {
+            const now = Date.now();
+            Object.keys(players).forEach(id => {
+                if (players[id].lastUpdate && now - players[id].lastUpdate > STALE_MS) {
+                    removeLane(id);
+                    delete players[id];
+                    updatePlayerCount();
+                }
+            });
+        }
+
+        // ===== JOIN =====
+        function joinRace() {
+            const nameEl = document.getElementById('player-name');
+            const name = nameEl.value.trim() || 'Anonymous';
+            myName = name;
+            localStorage.setItem('oracle-racer-name', name);
+            myId = genId();
+
+            // Add self to players
+            players[myId] = { name: myName, color: myColor, progress: 0, finished: false, finishTime: null, lastUpdate: Date.now() };
+
+            showScreen('race-screen');
+            connectMQTT();
+            startCountdown();
+        }
+
+        // ===== COUNTDOWN =====
+        function startCountdown() {
+            const overlay = document.getElementById('countdown-overlay');
+            const num = document.getElementById('countdown-num');
+            overlay.classList.remove('hidden');
+            let count = 3;
+            num.textContent = count;
+
+            const interval = setInterval(() => {
+                count--;
+                if (count === 0) {
+                    num.className = 'countdown-num countdown-go';
+                    num.textContent = 'GO!!';
+                    setTimeout(() => {
+                        overlay.classList.add('hidden');
+                        clearInterval(interval);
+                        startRace();
+                    }, 700);
+                } else {
+                    num.className = 'countdown-num';
+                    num.textContent = count;
+                }
+            }, 1000);
+        }
+
+        // ===== RACE =====
+        function startRace() {
+            raceRunning = true;
+            iFinished = false;
+            progress = 0;
+            velocity = 0;
+            raceStartTime = Date.now();
+
+            // Create my lane
+            createLane(myId);
+            updatePlayerCount();
+
+            // Spacebar
+            document.addEventListener('keydown', onKeyDown);
+
+            // Touch boost
+            const boostArea = document.getElementById('boost-area');
+            boostArea.addEventListener('touchstart', onBoostTouch, { passive: false });
+            boostArea.addEventListener('mousedown', onBoostMouse);
+
+            // Game loop
+            let lastTime = performance.now();
+            function loop(now) {
+                if (!raceRunning) return;
+                const delta = Math.min((now - lastTime) / 1000, 0.1);
+                lastTime = now;
+
+                if (!iFinished) {
+                    velocity *= Math.pow(FRICTION, delta * 60);
+                    progress = Math.min(1.0, progress + velocity * delta);
+                    players[myId].progress = progress;
+                    updateRacerPosition(myId);
+
+                    // Update timer
+                    const elapsed = Date.now() - raceStartTime;
+                    document.getElementById('race-timer').textContent = formatTime(elapsed);
+
+                    if (progress >= 1.0) onIFinished();
+                }
+
+                cleanStalePlayers();
+                requestAnimationFrame(loop);
+            }
+            requestAnimationFrame(loop);
+
+            // Sync loop
+            syncInterval = setInterval(() => {
+                publish(TOPIC_STATE + myId, {
+                    id: myId, name: myName, color: myColor,
+                    progress, finished: iFinished,
+                    finishTime: finishTime || null,
+                    ts: Date.now()
+                });
+            }, 1000 / SYNC_HZ);
+        }
+
+        function boost() {
+            if (!raceRunning || iFinished) return;
+            velocity = Math.min(MAX_VEL, velocity + BOOST_PER_PRESS);
+
+            // Visual feedback
+            const btn = document.getElementById('boost-btn');
+            btn.classList.add('pressed');
+            setTimeout(() => btn.classList.remove('pressed'), 80);
+        }
+
+        function onKeyDown(e) {
+            if (e.code === 'Space') { e.preventDefault(); boost(); }
+        }
+
+        function onBoostTouch(e) {
+            e.preventDefault();
+            boost();
+        }
+
+        function onBoostMouse(e) {
+            boost();
+        }
+
+        // ===== FINISH =====
+        function onIFinished() {
+            if (iFinished) return;
+            iFinished = true;
+            finishTime = Date.now() - raceStartTime;
+            players[myId].finished = true;
+            players[myId].finishTime = finishTime;
+
+            // Burst
+            const burst = document.getElementById('finish-burst');
+            burst.classList.remove('hidden');
+            setTimeout(() => burst.classList.add('hidden'), 2000);
+
+            // Tell others
+            publish(TOPIC_ACTION + myId, { type: 'finished', id: myId, name: myName, time: finishTime, ts: Date.now() });
+
+            toast(`You finished! 🏆 ${formatTime(finishTime)}`, myColor);
+
+            // Update HOF
+            updateHOF();
+
+            // Show winner screen after 2s
+            setTimeout(checkAllFinished, 2500);
+        }
+
+        function checkAllFinished() {
+            // Check if I'm done, then show winner
+            if (iFinished) {
+                setTimeout(() => showWinnerScreen(), 500);
+            }
+        }
+
+        // ===== HOF =====
+        function updateHOF() {
+            const existing = hofData.filter(e => e.name !== myName);
+            const myBest = hofData.find(e => e.name === myName);
+
+            // Only update if better time (or first time)
+            if (!myBest || finishTime < myBest.time) {
+                const newEntry = { name: myName, color: myColor, time: finishTime, ts: Date.now() };
+                hofData = [...existing, newEntry]
+                    .sort((a, b) => a.time - b.time)
+                    .slice(0, 15);
+                publish(TOPIC_HOF, hofData, { retain: true, qos: 1 });
+            }
+        }
+
+        // ===== WINNER SCREEN =====
+        function showWinnerScreen() {
+            raceRunning = false;
+            clearInterval(syncInterval);
+            document.removeEventListener('keydown', onKeyDown);
+
+            // Collect results
+            const results = Object.values(players)
+                .filter(p => p.finished && p.finishTime)
+                .sort((a, b) => a.finishTime - b.finishTime);
+
+            // If no one finished except me
+            if (results.length === 0) {
+                results.push({ name: myName, color: myColor, finishTime, finished: true });
+            }
+
+            const winner = results[0];
+            document.getElementById('winner-name').textContent = winner.name;
+            document.getElementById('winner-name').style.background = `linear-gradient(135deg, ${winner.color}, ${winner.color}88)`;
+            document.getElementById('winner-time-text').textContent = formatTime(winner.finishTime) + (winner.name === myName ? ' — YOU! 🎉' : '');
+
+            const tbody = document.querySelector('#result-table tbody');
+            tbody.innerHTML = '';
+            results.forEach((p, i) => {
+                const tr = document.createElement('tr');
+                if (p.name === myName) tr.className = 'my-row';
+                tr.innerHTML = `
+      <td class="rank">${['🥇', '🥈', '🥉'][i] || (i + 1)}</td>
+      <td class="name" style="color:${p.color}">${p.name}</td>
+      <td class="time">${formatTime(p.finishTime)}</td>
+    `;
+                tbody.appendChild(tr);
+            });
+
+            showScreen('winner-screen');
+        }
+
+        // ===== HOF SCREEN =====
+        function showHOF() {
+            showScreen('hof-screen');
+            renderHOF();
+        }
+
+        function renderHOF() {
+            const tbody = document.getElementById('hof-tbody');
+            if (!hofData || hofData.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="4" class="hof-empty">🏁 ยังไม่มีสถิติ<br>มาแข่งกันก่อน!</td></tr>';
+                return;
+            }
+            tbody.innerHTML = '';
+            hofData.forEach((entry, i) => {
+                const rankClass = i === 0 ? 'rank-gold' : i === 1 ? 'rank-silver' : i === 2 ? 'rank-bronze' : '';
+                const rankLabel = ['🥇', '🥈', '🥉'][i] || `#${i + 1}`;
+                const tr = document.createElement('tr');
+                if (entry.name === myName) tr.style.background = 'rgba(59,130,246,0.06)';
+                tr.innerHTML = `
+      <td class="${rankClass}" style="text-align:center">${rankLabel}</td>
+      <td class="hof-name" style="color:${entry.color || '#e6edf3'}">${entry.name}</td>
+      <td class="hof-time">${formatTime(entry.time)}</td>
+      <td class="hof-date">${formatDate(entry.ts)}</td>
+    `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function backToJoin() {
+            showScreen('join-screen');
+        }
+
+        function restartRace() {
+            // Clean up
+            raceRunning = false;
+            clearInterval(syncInterval);
+            document.removeEventListener('keydown', onKeyDown);
+
+            // Clean players
+            Object.keys(players).forEach(id => removeLane(id));
+            players = {};
+
+            // Disconnect MQTT
+            if (client) { client.end(true); client = null; }
+
+            showScreen('join-screen');
+        }
+
+        // ===== HOF SUBSCRIBE ONLY (for HOF screen before joining) =====
+        let hofClient = null;
+        function subscribeHOFOnly() {
+            if (hofClient && hofClient.connected) return;
+            hofClient = mqtt.connect(MQTT_BROKER, { clientId: 'oracle-hof-' + genId(), clean: true });
+            hofClient.on('connect', () => hofClient.subscribe(TOPIC_HOF));
+            hofClient.on('message', (topic, payload) => {
+                if (topic === TOPIC_HOF) {
+                    try { hofData = JSON.parse(payload.toString()); renderHOF(); } catch (e) { }
+                }
+            });
+        }
+
+        // ===== INIT =====
+        document.addEventListener('DOMContentLoaded', () => {
+            initColorPicker();
+            // Restore name
+            const savedName = localStorage.getItem('oracle-racer-name');
+            if (savedName) document.getElementById('player-name').value = savedName;
+
+            // Subscribe to HOF in background
+            subscribeHOFOnly();
+
+            // Enter key to join
+            document.getElementById('player-name').addEventListener('keydown', e => {
+                if (e.key === 'Enter') joinRace();
+            });
+        });
+    </script>
+</body>
+
+</html>
